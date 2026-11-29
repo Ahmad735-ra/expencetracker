@@ -1,16 +1,23 @@
+import os
 import sqlite3
 from pathlib import Path
-from typing import Optional
+from typing import Literal, Optional
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 BASE_DIR = Path(__file__).resolve().parent
-DB_PATH = BASE_DIR / "expenses.db"
 
-app = FastAPI(title="SpendWise Backend API")
+# Vercel serverless filesystem mein sirf /tmp writable hota hai; local par project folder use hoga
+if os.environ.get("VERCEL"):
+    DB_PATH = Path("/tmp/expenses.db")
+else:
+    DB_PATH = BASE_DIR / "expenses.db"
+
+app = FastAPI(title="Expense Tracker API")
 
 app.add_middleware(
     CORSMiddleware,
@@ -21,35 +28,42 @@ app.add_middleware(
 )
 
 
-def get_conn() -> sqlite3.Connection:
-    conn = sqlite3.connect(DB_PATH)
+class TransactionCreate(BaseModel):
+    title: str = Field(..., min_length=1, max_length=200)
+    amount: float = Field(..., gt=0)
+    type: Literal["income", "expense"]
+    category: str = Field(..., min_length=1, max_length=100)
+    date: str = Field(..., min_length=4, max_length=30)
+    note: Optional[str] = Field(default="", max_length=500)
+
+
+class TransactionOut(TransactionCreate):
+    id: int
+
+
+def get_connection() -> sqlite3.Connection:
+    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(str(DB_PATH), check_same_thread=False)
     conn.row_factory = sqlite3.Row
     return conn
 
 
 def init_db() -> None:
-    with get_conn() as conn:
+    with get_connection() as conn:
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS transactions (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
-                tx_type TEXT NOT NULL,
                 title TEXT NOT NULL,
                 amount REAL NOT NULL,
+                type TEXT NOT NULL CHECK(type IN ('income', 'expense')),
                 category TEXT NOT NULL,
-                tx_date TEXT NOT NULL
+                date TEXT NOT NULL,
+                note TEXT DEFAULT ''
             )
             """
         )
         conn.commit()
-
-
-class TransactionCreate(BaseModel):
-    tx_type: str = Field(..., pattern="^(expense|income)$")
-    title: str = Field(..., min_length=1, max_length=200)
-    amount: float = Field(..., gt=0)
-    category: str = Field(..., min_length=1, max_length=100)
-    tx_date: str = Field(..., min_length=4, max_length=30)
 
 
 @app.on_event("startup")
@@ -57,89 +71,76 @@ def on_startup() -> None:
     init_db()
 
 
-@app.get("/api/transactions")
-def list_transactions(
-    tx_type: Optional[str] = None,
-    category: Optional[str] = None,
-    search: Optional[str] = None,
-):
-    query = "SELECT id, tx_type, title, amount, category, tx_date FROM transactions WHERE 1=1"
-    params: list = []
-
-    if tx_type and tx_type.lower() in ("expense", "income"):
-        query += " AND tx_type = ?"
-        params.append(tx_type.lower())
-
-    if category and category.lower() != "all":
-        query += " AND category = ?"
-        params.append(category)
-
-    if search and search.strip():
-        query += " AND (LOWER(title) LIKE ? OR LOWER(category) LIKE ?)"
-        term = f"%{search.strip().lower()}%"
-        params.extend([term, term])
-
-    query += " ORDER BY id DESC"
-
-    with get_conn() as conn:
-        rows = conn.execute(query, params).fetchall()
-        items = [dict(r) for r in rows]
-
-    total_income = sum(x["amount"] for x in items if x["tx_type"] == "income")
-    total_expense = sum(x["amount"] for x in items if x["tx_type"] == "expense")
-
-    return {
-        "transactions": items,
-        "summary": {
-            "income": round(total_income, 2),
-            "expense": round(total_expense, 2),
-            "balance": round(total_income - total_expense, 2),
-        },
-    }
+# Serverless cold start par startup hook kabhi kabhi skip ho sakta hai, is liye helper ensure karega
+def ensure_ready() -> None:
+    init_db()
 
 
-@app.post("/api/transactions", status_code=201)
+@app.get("/api/health")
+def health_check():
+    ensure_ready()
+    return {"status": "ok", "db": str(DB_PATH)}
+
+
+@app.get("/api/transactions", response_model=list[TransactionOut])
+def list_transactions():
+    ensure_ready()
+    with get_connection() as conn:
+        rows = conn.execute(
+            "SELECT id, title, amount, type, category, date, note FROM transactions ORDER BY id DESC"
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
+@app.post("/api/transactions", response_model=TransactionOut, status_code=201)
 def create_transaction(payload: TransactionCreate):
-    with get_conn() as conn:
-        cur = conn.execute(
+    ensure_ready()
+    note_val = payload.note or ""
+    with get_connection() as conn:
+        cursor = conn.execute(
             """
-            INSERT INTO transactions (tx_type, title, amount, category, tx_date)
-            VALUES (?, ?, ?, ?, ?)
+            INSERT INTO transactions (title, amount, type, category, date, note)
+            VALUES (?, ?, ?, ?, ?, ?)
             """,
             (
-                payload.tx_type.lower(),
                 payload.title.strip(),
-                float(payload.amount),
+                payload.amount,
+                payload.type,
                 payload.category.strip(),
-                payload.tx_date.strip(),
+                payload.date.strip(),
+                note_val.strip(),
             ),
         )
         conn.commit()
-        new_id = cur.lastrowid
+        new_id = cursor.lastrowid
         row = conn.execute(
-            "SELECT id, tx_type, title, amount, category, tx_date FROM transactions WHERE id = ?",
+            "SELECT id, title, amount, type, category, date, note FROM transactions WHERE id = ?",
             (new_id,),
         ).fetchone()
     return dict(row)
 
 
-@app.delete("/api/transactions/{tx_id}")
-def delete_transaction(tx_id: int):
-    with get_conn() as conn:
-        cur = conn.execute("DELETE FROM transactions WHERE id = ?", (tx_id,))
+@app.delete("/api/transactions/{transaction_id}")
+def delete_transaction(transaction_id: int):
+    ensure_ready()
+    with get_connection() as conn:
+        cursor = conn.execute(
+            "DELETE FROM transactions WHERE id = ?",
+            (transaction_id,),
+        )
         conn.commit()
-        if cur.rowcount == 0:
+        if cursor.rowcount == 0:
             raise HTTPException(status_code=404, detail="Transaction not found")
-    return {"status": "deleted", "id": tx_id}
+    return {"deleted": True, "id": transaction_id}
 
-
-# Serve existing frontend files (index.html, style.css, app.js) at http://127.0.0.1:8001
-app.mount("/", StaticFiles(directory=str(BASE_DIR), html=True), name="frontend")
-from fastapi.responses import FileResponse
-from pathlib import Path
-
-BASE_DIR = Path(__file__).resolve().parent
 
 @app.get("/")
 def serve_index():
-    return FileResponse(BASE_DIR / "index.html")
+    index_file = BASE_DIR / "index.html"
+    if not index_file.exists():
+        raise HTTPException(status_code=404, detail="index.html not found")
+    return FileResponse(index_file)
+
+
+# Static files (/style.css, /app.js waghera) ko root mount rakhein taake /api routes pehle match hon
+app.mount("/", StaticFiles(directory=str(BASE_DIR), html=True), name="static")
