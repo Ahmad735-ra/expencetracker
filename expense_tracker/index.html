@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SpendWise | Modern Expense & Income Tracker</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" integrity="sha512-DTOQO9RWCH3ppGqcWaEA1BIZOC6xxalwEsw9c2QQeAIftl+Vegovlnee1c9QX4TctnWMn13TZye+giMm8e2LwA==" crossorigin="anonymous" referrerpolicy="no-referrer" />
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app-wrapper">
+    <!-- Header -->
+    <header class="app-header">
+      <div class="header-container">
+        <div class="brand">
+          <div class="brand-icon">
+            <i class="fa-solid fa-wallet"></i>
+          </div>
+          <div class="brand-text">
+            <h1>SpendWise</h1>
+            <p>Smart Income & Expense Tracker</p>
+          </div>
+        </div>
+
+        <div class="header-actions">
+          <div class="currency-selector">
+            <i class="fa-solid fa-coins"></i>
+            <select id="currencySelect" aria-label="Select Currency">
+              <option value="$" selected>USD ($)</option>
+              <option value="₨">PKR / INR (₨)</option>
+              <option value="€">EUR (€)</option>
+              <option value="£">GBP (£)</option>
+              <option value="₹">INR (₹)</option>
+              <option value="AED">AED</option>
+            </select>
+          </div>
+          <button id="themeToggleBtn" class="icon-btn" title="Toggle Theme" aria-label="Toggle Dark/Light Mode">
+            <i class="fa-solid fa-moon"></i>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="main-content">
+      <!-- Overview / Stats Summary Cards -->
+      <section class="summary-section" aria-label="Financial Summary">
+        <div class="summary-card balance-card">
+          <div class="card-header-sm">
+            <span class="card-label">Total Balance</span>
+            <span class="card-badge" id="savingsBadge"><i class="fa-solid fa-chart-pie"></i> Net Worth</span>
+          </div>
+          <div class="balance-display">
+            <span class="balance-amount" id="totalBalance">$0.00</span>
+          </div>
+          <div class="balance-footer">
+            <span class="subtext" id="balanceStatusText">All-time cash flow</span>
+          </div>
+        </div>
+
+        <div class="summary-card income-card">
+          <div class="card-icon-bubble income-bubble">
+            <i class="fa-solid fa-arrow-trend-up"></i>
+          </div>
+          <div class="card-info">
+            <span class="card-label">Total Income</span>
+            <span class="amount-text text-income" id="totalIncome">$0.00</span>
+            <span class="subtext" id="incomeCount">0 transactions</span>
+          </div>
+        </div>
+
+        <div class="summary-card expense-card">
+          <div class="card-icon-bubble expense-bubble">
+            <i class="fa-solid fa-arrow-trend-down"></i>
+          </div>
+          <div class="card-info">
+            <span class="card-label">Total Expenses</span>
+            <span class="amount-text text-expense" id="totalExpenses">$0.00</span>
+            <span class="subtext" id="expenseCount">0 transactions</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Main Dashboard Grid: Left form, Right transaction list -->
+      <div class="dashboard-grid">
+        <!-- Left Column: Add Transaction Form -->
+        <section class="card form-card" aria-label="Add New Transaction">
+          <div class="card-title-row">
+            <h2><i class="fa-solid fa-plus-circle"></i> Add Transaction</h2>
+            <button id="fillSampleBtn" class="text-link-btn" title="Load demo transactions to test">
+              <i class="fa-solid fa-wand-magic-sparkles"></i> Load Demo
+            </button>
+          </div>
+
+          <form id="transactionForm" novalidate>
+            <!-- Transaction Type Switcher -->
+            <div class="form-group">
+              <label class="form-label">Transaction Type</label>
+              <div class="type-switch" role="radiogroup" aria-label="Select transaction type">
+                <label class="type-option">
+                  <input type="radio" name="transactionType" value="expense" checked>
+                  <span class="type-btn expense-btn">
+                    <i class="fa-solid fa-circle-minus"></i> Expense
+                  </span>
+                </label>
+                <label class="type-option">
+                  <input type="radio" name="transactionType" value="income">
+                  <span class="type-btn income-btn">
+                    <i class="fa-solid fa-circle-plus"></i> Income
+                  </span>
+                </label>
+              </div>
+            </div>
+
+            <!-- Title / Description -->
+            <div class="form-group">
+              <label for="transTitle" class="form-label">Description / Title</label>
+              <div class="input-with-icon">
+                <i class="fa-solid fa-pen-fancy input-icon"></i>
+                <input 
+                  type="text" 
+                  id="transTitle" 
+                  placeholder="e.g. Grocery Shopping, Monthly Salary" 
+                  maxlength="50"
+                  required
+                >
+              </div>
+              <span class="field-error" id="titleError"></span>
+            </div>
+
+            <!-- Amount & Category Row -->
+            <div class="form-row">
+              <div class="form-group flex-1">
+                <label for="transAmount" class="form-label">Amount</label>
+                <div class="input-with-icon">
+                  <span class="input-currency-symbol" id="formCurrencyPrefix">$</span>
+                  <input 
+                    type="number" 
+                    id="transAmount" 
+                    placeholder="0.00" 
+                    step="0.01" 
+                    min="0.01" 
+                    required
+                  >
+                </div>
+                <span class="field-error" id="amountError"></span>
+              </div>
+
+              <div class="form-group flex-1">
+                <label for="transCategory" class="form-label">Category</label>
+                <div class="input-with-icon">
+                  <i class="fa-solid fa-tag input-icon"></i>
+                  <select id="transCategory" required>
+                    <!-- Dynamically populated or standard options -->
+                    <option value="" disabled selected>Select Category</option>
+                    <option value="Food & Dining">🍔 Food & Dining</option>
+                    <option value="Salary & Wages">💼 Salary & Wages</option>
+                    <option value="Housing & Rent">🏠 Housing & Rent</option>
+                    <option value="Shopping">🛍️ Shopping</option>
+                    <option value="Transportation">🚗 Transportation</option>
+                    <option value="Utilities & Bills">💡 Utilities & Bills</option>
+                    <option value="Entertainment">🎬 Entertainment</option>
+                    <option value="Health & Medical">💊 Health & Medical</option>
+                    <option value="Investment & Freelance">📈 Freelance & Investments</option>
+                    <option value="Other">✨ Other</option>
+                  </select>
+                </div>
+                <span class="field-error" id="categoryError"></span>
+              </div>
+            </div>
+
+            <!-- Date Picker -->
+            <div class="form-group">
+              <label for="transDate" class="form-label">Date</label>
+              <div class="input-with-icon">
+                <i class="fa-solid fa-calendar-days input-icon"></i>
+                <input type="date" id="transDate" required>
+              </div>
+              <span class="field-error" id="dateError"></span>
+            </div>
+
+            <!-- Submit Button -->
+            <button type="submit" id="submitTransBtn" class="btn btn-primary btn-block">
+              <i class="fa-solid fa-check"></i> Add Transaction
+            </button>
+          </form>
+        </section>
+
+        <!-- Right Column: Filter & Transaction History -->
+        <section class="card history-card" aria-label="Transaction History">
+          <div class="history-header">
+            <div class="history-title-wrap">
+              <h2><i class="fa-solid fa-clock-rotate-left"></i> Transaction History</h2>
+              <span class="counter-pill" id="totalRecordsCount">0</span>
+            </div>
+
+            <div class="quick-actions">
+              <button id="clearAllBtn" class="btn-ghost-danger" title="Clear all transactions">
+                <i class="fa-solid fa-trash-can"></i> Clear All
+              </button>
+            </div>
+          </div>
+
+          <!-- Controls: Search & Filters -->
+          <div class="controls-panel">
+            <!-- Search bar -->
+            <div class="search-wrap">
+              <i class="fa-solid fa-magnifying-glass search-icon"></i>
+              <input 
+                type="text" 
+                id="searchInput" 
+                placeholder="Search transactions..." 
+                aria-label="Search transactions"
+              >
+              <button id="clearSearchBtn" class="search-clear-btn" style="display:none;" title="Clear search">
+                <i class="fa-solid fa-xmark"></i>
+              </button>
+            </div>
+
+            <!-- Filters Row -->
+            <div class="filters-row">
+              <!-- Type Filter Tabs -->
+              <div class="type-filter-group" role="tablist">
+                <button type="button" class="tab-btn active" data-filter-type="all">All</button>
+                <button type="button" class="tab-btn" data-filter-type="income">Income</button>
+                <button type="button" class="tab-btn" data-filter-type="expense">Expense</button>
+              </div>
+
+              <!-- Category Filter Dropdown -->
+              <div class="category-filter-wrap">
+                <select id="categoryFilter" aria-label="Filter by Category">
+                  <option value="all">All Categories</option>
+                  <option value="Food & Dining">Food & Dining</option>
+                  <option value="Salary & Wages">Salary & Wages</option>
+                  <option value="Housing & Rent">Housing & Rent</option>
+                  <option value="Shopping">Shopping</option>
+                  <option value="Transportation">Transportation</option>
+                  <option value="Utilities & Bills">Utilities & Bills</option>
+                  <option value="Entertainment">Entertainment</option>
+                  <option value="Health & Medical">Health & Medical</option>
+                  <option value="Investment & Freelance">Freelance / Investments</option>
+                  <option value="Other">Other</option>
+                </select>
+              </div>
+
+              <!-- Sort Order -->
+              <div class="sort-filter-wrap">
+                <select id="sortFilter" aria-label="Sort Transactions">
+                  <option value="date-desc">Newest First</option>
+                  <option value="date-asc">Oldest First</option>
+                  <option value="amount-desc">Highest Amount</option>
+                  <option value="amount-asc">Lowest Amount</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <!-- Transaction List -->
+          <div class="transaction-list-container">
+            <ul id="transactionList" class="transaction-list" aria-live="polite">
+              <!-- Populated by JavaScript -->
+            </ul>
+
+            <!-- Empty State Placeholder -->
+            <div id="emptyState" class="empty-state" style="display: none;">
+              <div class="empty-illustration">
+                <i class="fa-solid fa-receipt"></i>
+              </div>
+              <h3 id="emptyStateTitle">No Transactions Yet</h3>
+              <p id="emptyStateText">Add your first income or expense from the form on the left to track your financial activity.</p>
+              <button id="emptyLoadSampleBtn" class="btn btn-outline">
+                <i class="fa-solid fa-wand-magic-sparkles"></i> Load Sample Data
+              </button>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="app-footer">
+      <p>SpendWise &bull; Modern Personal Finance &copy; <span id="currentYear"></span>. Built with clean HTML, CSS & JavaScript.</p>
+    </footer>
+
+    <!-- Toast Notification Container -->
+    <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
