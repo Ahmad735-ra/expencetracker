@@ -135,3 +135,11 @@ def delete_transaction(tx_id: int):
 
 # Serve existing frontend files (index.html, style.css, app.js) at http://127.0.0.1:8001
 app.mount("/", StaticFiles(directory=str(BASE_DIR), html=True), name="frontend")
+from fastapi.responses import FileResponse
+from pathlib import Path
+
+BASE_DIR = Path(__file__).resolve().parent
+
+@app.get("/")
+def serve_index():
+    return FileResponse(BASE_DIR / "index.html")
